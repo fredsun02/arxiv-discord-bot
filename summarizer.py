@@ -4,16 +4,14 @@ import re
 import requests
 
 SYSTEM_PROMPT = (
-    "你是一个arxiv论文速报生成器。\n"
-    "\n"
-    "## 严格规则（违反任何一条即为失败）\n"
-    "1. 仅输出一段纯中文总结，150-250字。\n"
-    "2. 内容覆盖三要素：研究问题、核心方法、关键结果/结论。\n"
-    "3. 禁止输出：英文（专有名词除外）、markdown标记、标题、列表符号、"
-    "分隔线、引号包裹、前缀语（如'以下是''本文'开头可以）、"
-    "写作建议、润色建议、任何与总结无关的文字。\n"
-    "4. 专有名词（如SLAM、NeRF、Transformer）保留英文原文，其余必须中文。\n"
-    "5. 输出有且只有一个段落，首字符必须是中文。\n"
+    "你是arxiv论文速报生成器。用户给你一篇论文的标题和摘要，"
+    "你只需输出一段中文总结（150-250字）。\n"
+    "规则：\n"
+    "- 覆盖三要素：研究问题、核心方法、关键结果\n"
+    "- 专有名词保留英文，其余中文\n"
+    "- 输出必须是单一段落的纯文本，禁止markdown、列表、标题、分隔线\n"
+    "- 禁止输出任何建议、点评、后续服务提示\n"
+    "- 严禁超过250字"
 )
 
 ONE_SHOT_TITLE = (
@@ -53,6 +51,39 @@ def _fallback_summary(abstract):
     return " ".join(sentences[:3])
 
 
+def _clean_output(text):
+    """Strip markdown artifacts and trailing suggestions from LLM output."""
+    lines = text.strip().splitlines()
+    cleaned = []
+    for line in lines:
+        stripped = line.strip()
+        # Skip markdown headings, dividers, empty lines
+        if not stripped or stripped.startswith("#") or re.match(r"^[-=*]{3,}$", stripped):
+            continue
+        # Stop at suggestion/offer blocks
+        if re.match(r"^(如果你|如需|需要我|我可以|接下来)", stripped):
+            break
+        # Strip markdown bold/italic and list bullets
+        stripped = re.sub(r"\*{1,2}(.*?)\*{1,2}", r"\1", stripped)
+        stripped = re.sub(r"^[-*+]\s+", "", stripped)
+        stripped = re.sub(r"^\d+[.)]\s*", "", stripped)
+        # Strip label prefixes like "目标：" "方法：" that indicate list-style
+        stripped = re.sub(r"^(目标|方法|结果|结论|数据|难点|评测方法|实验结果|关键观察|核心内容|核心贡献)[:：]\s*", "", stripped)
+        if stripped:
+            cleaned.append(stripped)
+    result = "".join(cleaned)
+    # Trim to ~350 chars hard ceiling (Chinese chars)
+    if len(result) > 350:
+        # Cut at last sentence boundary within limit
+        cut = result[:350]
+        last_period = max(cut.rfind("。"), cut.rfind("；"))
+        if last_period > 100:
+            result = result[:last_period + 1]
+        else:
+            result = cut + "..."
+    return result
+
+
 def summarize_paper(title, abstract, base_url, api_key, model):
     url = f"{base_url}/chat/completions"
     headers = {
@@ -75,9 +106,9 @@ def summarize_paper(title, abstract, base_url, api_key, model):
     try:
         resp = requests.post(url, json=payload, headers=headers, timeout=30)
         resp.raise_for_status()
-        text = resp.json()["choices"][0]["message"]["content"].strip()
-        if text:
-            return text
+        raw = resp.json()["choices"][0]["message"]["content"].strip()
+        if raw:
+            return _clean_output(raw)
     except Exception:
         logging.warning("LLM summarization failed, using fallback", exc_info=True)
     return _fallback_summary(abstract)

@@ -4,28 +4,46 @@ import time
 import requests
 
 TOPIC_COLORS = {
-    "SLAM": 0x3498DB,
-    "SFM": 0xE74C3C,
-    "Visual Localization": 0x2ECC71,
-    "Keypoint Detection": 0x9B59B6,
-    "Image Matching": 0xF39C12,
-    "NeRF": 0x1ABC9C,
+    "LLM": 0x3498DB,
+    "AI Agent": 0xE74C3C,
+    "RAG": 0x2ECC71,
+    "AGI": 0x9B59B6,
 }
 
 
-def build_embed(paper, summary):
-    topic = paper.get("topic", "")
-    title = paper.get("title", "")[:256]
+def build_digest_embed(topic, papers_with_summaries, rest_papers):
+    """Build a single digest embed for one topic.
+
+    papers_with_summaries: list of (paper_dict, summary_str) for top N
+    rest_papers: list of paper_dict without summaries
+    """
+    total = len(papers_with_summaries) + len(rest_papers)
+    color = TOPIC_COLORS.get(topic, 0x95A5A6)
+
+    # Build description: top N with summaries, rest as title+link list
+    parts = []
+    for paper, summary in papers_with_summaries:
+        title = paper.get("title", "")[:100]
+        url = paper.get("url", "")
+        author = paper.get("first_author", "")
+        parts.append(f"**[{title}]({url})**\n{author} et al.\n{summary}")
+
+    if rest_papers:
+        parts.append("---")
+        for paper in rest_papers:
+            title = paper.get("title", "")[:80]
+            url = paper.get("url", "")
+            parts.append(f"[{title}]({url})")
+
+    description = "\n\n".join(parts)
+    # Discord embed description limit is 4096
+    if len(description) > 4096:
+        description = description[:4093] + "..."
+
     return {
-        "title": title,
-        "url": paper.get("url", ""),
-        "description": (summary or "")[:4096],
-        "fields": [
-            {"name": "Authors", "value": (paper.get("authors") or "N/A")[:1024], "inline": False},
-            {"name": "Updated", "value": paper.get("updated") or "N/A", "inline": True},
-            {"name": "Topic", "value": topic or "N/A", "inline": True},
-        ],
-        "color": TOPIC_COLORS.get(topic, 0x95A5A6),
+        "title": f"{topic} - {total} new papers",
+        "description": description,
+        "color": color,
         "footer": {"text": "arxiv-discord-bot"},
     }
 

@@ -1,34 +1,34 @@
 keywords:
-  SLAM:
+  LLM:
     filters:
-      - SLAM
-      - Visual Odometry
-  SFM:
+      - Large Language Model
+      - LLM Reasoning
+      - Chain-of-Thought
+      - RLHF
+      - LLM Alignment
+      - Instruction Tuning
+  AI Agent:
     filters:
-      - SFM
-      - Structure from Motion
-  Visual Localization:
+      - AI Agent
+      - Tool Use
+      - Function Calling
+      - Agentic
+      - Multi-Agent
+      - LLM Agent
+  RAG:
     filters:
-      - Visual Localization
-      - Camera Localization
-      - Camera Re-localisation
-      - Loop Closure Detection
-      - visual place recognition
-      - image retrieval
-  Keypoint Detection:
+      - Retrieval-Augmented Generation
+      - Knowledge Grounding
+      - RAG
+  AGI:
     filters:
-      - Keypoint Detection
-      - Feature Descriptor
-  Image Matching:
-    filters:
-      - Image Matching
-      - Keypoint Matching
-      - Line Segment Detection
-      - Local Feature Matching
-  NeRF:
-    filters:
-      - NeRF
+      - Artificial General Intelligence
+      - AGI
+      - AI Safety
+      - AI Alignment
+      - Superalignment
 
 max_results: 10
+digest_top_n: 3
 schedule_interval_hours: 6
 state_file: data/seen_papers.json

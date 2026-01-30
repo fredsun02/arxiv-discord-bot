@@ -10,7 +10,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from dotenv import load_dotenv
 
 from fetcher import fetch_papers
-from notifier import build_embed, send_to_discord
+from notifier import build_digest_embed, send_to_discord
 from state import filter_new_papers, load_state, save_state
 from summarizer import summarize_paper
 
@@ -26,6 +26,7 @@ _shutdown = threading.Event()
 def _run(config, base_url, api_key, model, webhook_url):
     keywords = config.get("keywords", {})
     max_results = int(config.get("max_results", 10))
+    digest_top_n = int(config.get("digest_top_n", 3))
     state_path = config.get("state_file", "data/seen_papers.json")
 
     state = load_state(state_path)
@@ -44,18 +45,33 @@ def _run(config, base_url, api_key, model, webhook_url):
         log.info("No new papers")
         return
 
-    log.info("Found %d new papers, summarizing...", len(new_papers))
-    embeds = []
+    # Group by topic
+    by_topic = {}
     for p in new_papers:
-        summary = summarize_paper(p["title"], p["abstract"], base_url, api_key, model)
-        embeds.append(build_embed(p, summary))
+        by_topic.setdefault(p["topic"], []).append(p)
+
+    log.info("Found %d new papers across %d topics", len(new_papers), len(by_topic))
+
+    embeds = []
+    for topic, topic_papers in by_topic.items():
+        # Summarize only top N
+        top = topic_papers[:digest_top_n]
+        rest = topic_papers[digest_top_n:]
+
+        summarized = []
+        for p in top:
+            summary = summarize_paper(p["title"], p["abstract"], base_url, api_key, model)
+            summarized.append((p, summary))
+            log.info("Summarized [%s] %s", topic, p["paper_id"])
+
+        embeds.append(build_digest_embed(topic, summarized, rest))
 
     send_to_discord(webhook_url, embeds)
 
     for p in new_papers:
         state[p["paper_id"]] = p["updated"]
     save_state(state_path, state)
-    log.info("Posted %d new papers", len(new_papers))
+    log.info("Posted digests for %d topics (%d papers total)", len(by_topic), len(new_papers))
 
 
 def main():
